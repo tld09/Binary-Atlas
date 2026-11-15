@@ -1,0 +1,6 @@
+.engines/
+AnalysisSessions/
+/Previous Versions/
+/.build-*/
+openai-key.dpapi
+openai-key.dpapi.*.tmp
