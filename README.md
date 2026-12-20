@@ -13,7 +13,15 @@
   <a href="Guide.md">User guide</a>
 </p>
 
-Start with a string in a compiled file, follow it to the instruction that uses it, and check the surrounding logic against Ghidra’s pseudocode. Binary Atlas keeps those views in sync and lets you carry your findings into the next build.
+## Explain it like I'm five
+
+Imagine someone hands you a machine with no manual and no blueprints. How could you figure out what makes a warning light turn on without switching on the machine?
+
+**Binary Atlas is like an X-ray machine and an interactive map for computer programs.** When developers turn code into an application, many of the names and notes that made it easy to read disappear. Binary Atlas lets you look inside the finished file and follow the connections between the instructions that remain.
+
+Say you want to know when a device will display `LOW BATTERY`. Find those words in the file, follow them to the instructions that use them, then check which battery levels trigger the warning. You can do all of that without running the program or having its original source code.
+
+Think of it as **Google Maps for the inside of a computer program.** With [Ghidra](#enable-ghidra) connected, you can see the machine instructions alongside a more readable version of the same logic.
 
 ![Binary Atlas showing BatteryStatus in the function browser, an annotated x86-64 function in the listing and Ghidra pseudocode below](docs/images/workbench.png)
 
