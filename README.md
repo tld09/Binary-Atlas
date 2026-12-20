@@ -1,73 +1,88 @@
-# Binary Atlas desktop app
+<h1 align="center">
+  <img src="branding/BinaryAtlas-logo.png" width="72" alt=""><br>
+  Binary Atlas
+</h1>
 
-![Binary Atlas logo](branding/BinaryAtlas-logo.png)
+<p align="center">
+  A Windows workbench for static binary analysis, built by Antoine Becker in C# and WinForms.
+</p>
 
-Binary Atlas is a native Windows desktop workbench for static binary analysis. It is built as a WinForms application and opens local files directly; samples are not executed or uploaded.
+<p align="center">
+  <a href="#what-i-built">Engineering highlights</a> ·
+  <a href="#run-on-windows">Run on Windows</a> ·
+  <a href="Guide.md">User guide</a>
+</p>
 
-## Run
+Start with a string in a compiled file, follow it to the instruction that uses it, and check the surrounding logic against Ghidra’s pseudocode. Binary Atlas keeps those views in sync and lets you carry your findings into the next build.
 
-Launch `BinaryAtlas.exe` from this folder. To rebuild it, run `Build.cmd`. The build uses the Windows .NET Framework C# compiler and has no NuGet dependencies.
+![Binary Atlas showing BatteryStatus in the function browser, an annotated x86-64 function in the listing and Ghidra pseudocode below](docs/images/workbench.png)
 
-Close Binary Atlas before rebuilding. A successful build keeps the current executable at `BinaryAtlas.exe` and archives the preceding one in `Previous Versions`, using its UTC build timestamp and a short SHA-256. To use an archived build with Ghidra, restore it alongside the `.engines` and `ghidra` folders.
+## Does 20% count as low battery?
 
-Binary Atlas accepts individual files up to **4 GiB**. Opening a file uses buffered reads and runs in the background. Ghidra analysis needs temporary disk space for a copy of the input and its analysis database, and practical analysis time and memory use depend on the binary. For games, start with the executable or library you want to inspect.
+**Yes.** In this example, `BatteryStatus` returns `LOW BATTERY` from **6% through 20%**. I built a small x64 DLL for this walkthrough and inspected it without running it.
 
-## Analysis features
+1. **Find the message.** In **Strings**, double-click `LOW BATTERY` at `0x18002020`. **Cross-references** shows one instruction that uses it. Follow the reference to `0x1800101a` in `BatteryStatus`.
+2. **Check the boundary.** The first comparison sends values of 5 or less to `CHARGE NOW`. The next compares the input with `0x14` (20). The `JBE` instruction means “jump if below or equal,” so 20 takes the low-battery branch. At 21, the function returns `BATTERY OK`.
+3. **Record the finding.** Choose **Graph → Control flow** and double-click the block at `18001005` to revisit the second comparison. Use **Analysis → Comment at address** to note the threshold, then **Ctrl+S** to save the project.
 
-Without another engine installed, the app provides:
+![Control-flow graph for BatteryStatus. Two comparisons lead to three possible return paths. The lower-right block loads the LOW BATTERY string.](docs/images/battery-flow.png)
 
-- PE, ELF, Mach-O, and raw-binary identification.
-- PE imports/exports, PE/ELF/Mach-O sections, ELF program segments, entry-point metadata, and SHA-256.
-- Printable ASCII strings, file offsets, and lightweight string-pattern indicators.
-- Common x86/x86-64 instruction previews and heuristic function candidates, labeled as best-effort.
-- Local notes, bookmarks, and JSON report export.
+<details>
+<summary>Try the same logic with your own DLL</summary>
 
-To enable full disassembly and decompilation after cloning the repository, download Ghidra 12.1.4 and the Windows x64 Temurin JDK 21.0.13+9 from their official release pages. Extract them beside `BinaryAtlas.exe` into `.engines/ghidra_12.1.4_PUBLIC` and `.engines/jdk-21.0.13+9`, respectively. The executable expects `support/analyzeHeadless.bat` in the Ghidra directory and `bin/java.exe` in the JDK directory. Keep the repository's `ghidra` script folder beside the executable. [Ghidra releases](https://github.com/NationalSecurityAgency/ghidra/releases) · [Temurin 21 releases](https://github.com/adoptium/temurin21-binaries/releases)
+Save this equivalent function as `Battery.c`. In an **x64 Native Tools Command Prompt for Visual Studio**, run `cl /nologo /LD /O2 Battery.c /link /OUT:Battery.dll`. Open the DLL with [Ghidra configured](#enable-ghidra) and select `BatteryStatus`. Your compiler may choose different addresses and instructions.
 
-Opening a PE, ELF, or Mach-O file starts Ghidra in the background. Choose **Analyze** or press **F5** to run it manually. Java settings apply only to the Ghidra process.
+```c
+__declspec(dllexport) const char *BatteryStatus(unsigned int percent)
+{
+    if (percent <= 5)  return "CHARGE NOW";
+    if (percent <= 20) return "LOW BATTERY";
+    return "BATTERY OK";
+}
+```
 
-### Analysis workspace
+</details>
 
-Open **Guide** between **Tools** and **Settings**, or press **F1**, for a searchable walkthrough of every view. The [guide source](Guide.md) is embedded in the executable and works offline.
+## What I built
 
-- The workbench opens with a filterable function browser on the left and a listing above the decompiler on the right. Drag the splitters to resize the panes. Selecting a function updates the listing and decompiler together.
-- Use **Window** to open a view, **Graph** for control flow or calls, and **Tools** for the AI Analyst. Tabs keep the listing available while you inspect references, strings, or memory.
-- Double-click a string or instruction to browse its references. Double-click a reference to follow it. The Disassembly, Functions & pseudocode, and Hex views share the current location.
-- Use **Go to** or **Ctrl+G** for a hexadecimal address or a file offset such as **file:0x200**. Use **Ctrl+F** to search project evidence or exact bytes. Select a hit to see why it matched and follow related references. **Alt+Left** and **Alt+Right** traverse navigation history.
-- Select a function to see **Call graph** and **Control flow**. Double-click a node to jump to its code.
-- Use **Rename**, **Comment**, and **Notes & bookmarks** to annotate the analysis. **Save project** stores a .batlas snapshot with the results and annotations. **Open project** restores it without running Ghidra. Hex and byte search require a matching copy of the original binary.
-- With a new build analyzed, use **File → Compare earlier project** to inspect function matches and choose which eligible names, comments, and bookmarks to transfer. Save the current project to keep those changes.
-- In **Types & signatures**, enter C declarations for structs, enums, and typedefs. Select a function to record a C signature, then choose **Apply in Ghidra** to refresh its pseudocode. The declarations and signatures are saved in the project.
+I wrote the file readers, instruction preview, linked views, search, annotation tools and project comparison in C#. **Ghidra** provides the full disassembly, function analysis, cross-references and decompilation. My Java script exports those results from headless Ghidra for the workbench to display.
 
-Ghidra's export is bounded. The bridge exports up to 20,000 functions and caps instruction, reference, and block data. For files at least 64 MiB, the default pass limits initial decompilation to 96 functions or about 25 seconds, whichever comes first. **Analysis → Full Ghidra analysis** attempts up to 1,200 functions. The last standard report per mode is cached locally under `AnalysisSessions` and reused on reopen if the binary, bridge and annotation inputs match. **F5** runs a fresh pass.
+| Engineering problem | Implementation |
+| --- | --- |
+| Inspect a file before analysis finishes | [BinaryAtlas.cs](BinaryAtlas.cs) reads in chunks, computes SHA-256, identifies PE, ELF, Mach-O and raw files, and extracts strings and format-specific metadata. |
+| Keep the same location across views | [Workspace.cs](Workspace.cs) maps addresses to file offsets and links the listing, hex view, pseudocode and graphs. [EvidenceSearch.cs](EvidenceSearch.cs) searches project evidence or exact bytes. |
+| Bring analysis back into the UI | [ExportAnalysis.java](ghidra/ExportAnalysis.java) exports instructions, basic blocks, references and pseudocode line mappings. [Workbench.cs](Workbench.cs) coordinates the panes as you navigate. |
+| Preserve notes when code moves | [ProjectComparison.cs](ProjectComparison.cs) compares complete function bodies using instruction bytes and relative offsets. Across compatible builds, only unique exact matches qualify for transfer. |
 
-### AI Analyst
+With a new build open, choose **File → Compare earlier project**. Review the matches and choose which names, comments and bookmarks to transfer. If a function keeps its name but its instructions change, Binary Atlas flags it for review.
 
-Choose **AI overview** on the main toolbar to prepare a program summary. Review the evidence and select **Send**. **Next** lets you request explanations for groups of exported functions, with citations back to the workbench.
+## Run on Windows
 
-1. Select a function, instruction, or reference target and open **AI analyst** (Ctrl+Shift+A).
-2. Choose **API key** to open **Settings** and enter a key for the current session. Select **Remember on this Windows account** to keep the key for future launches. An existing OPENAI_API_KEY also works.
-3. Choose **Use selection** or use **Ask AI** from a project search result. Review or edit the excerpt before using **Send**, which transmits the question and preview to OpenAI's Responses API using GPT-5 mini.
-4. Double-click an entry in **Citations** to inspect the corresponding project evidence. Copy the answer or add it as a draft in your notes, then review the draft before saving.
+1. [Download the repository ZIP](https://github.com/tld09/Binary-Atlas/archive/refs/heads/main.zip) and extract it to a writable folder, or clone this repository.
+2. Launch [`BinaryAtlas.exe`](BinaryAtlas.exe) from the root. Press **Ctrl+O** to inspect a file or **F1** for the [offline guide](Guide.md). The built-in tools work without Java, Ghidra or an API key.
+3. To build from source, close the app and run [`Build.cmd`](Build.cmd). It uses the Windows .NET Framework C# compiler with no NuGet dependencies. It archives the previous executable in `Previous Versions`.
 
-The analyst explains code and suggests annotations from the selected context. It does not send the binary file or run commands. Remembered keys are encrypted for the current Windows user and kept outside project files. **Forget key** removes the app's copy.
+### Enable Ghidra
 
-**Settings → Appearance** offers Atlas Blue (the default), Graphite, and Daylight. The theme applies immediately and is saved for future launches.
+The repository includes the Java bridge. Download [Ghidra 12.1.4](https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.1.4_build) and [Temurin JDK 21.0.13+9](https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13%2B9) (Windows x64 JDK ZIP) separately. Extract them so these paths exist relative to the repository root.
 
-### Memory
+```text
+BinaryAtlas.exe
+ghidra/ExportAnalysis.java
+.engines/ghidra_12.1.4_PUBLIC/support/analyzeHeadless.bat
+.engines/jdk-21.0.13+9/bin/java.exe
+.engines/jdk-21.0.13+9/bin/javac.exe
+```
 
-Use **Memory** to browse the static file map or find a section, Ghidra label, function, string, virtual address, file offset, or exact hex byte sequence. Select a match to see its permissions and file bytes where available. Choose **Ask AI analyst** to attach that evidence to an editable prompt. From the analyst, **Find memory** can look up a hex address, a file offset such as file:0x200, or a name in double quotes.
+Opening a PE, ELF or Mach-O file starts background analysis or restores a matching cached report. **F5** runs a fresh pass. Allow disk space for a temporary input copy, Ghidra’s database and the local report cache under `AnalysisSessions`.
 
-The local search works without an API key. An OpenAI API key is needed for explanations. The Memory page reads the loaded binary on disk. Runtime values, process memory, and unnamed components without searchable evidence are outside this workflow.
+## Scope and privacy
 
-## Scope
-
-This is an independent workbench. Its built-in decoder covers a small subset of x86 and x86-64. Decompilation and full instruction analysis use the bundled Ghidra engine. Interactive debugging, firmware flashing, binary patch editing, and shared analysis databases are outside the current feature set. String matches and heuristic function candidates are leads for analyst review.
-
-The source guide describes a much larger commercial platform; this app implements a desktop analysis workflow around the most useful static-analysis features and an optional mature analysis backend.
+- **Static analysis only.** Binary Atlas reads files up to 4 GiB without executing or modifying them. The built-in decoder covers a subset of x86 and x86-64. Function candidates are heuristic. The Memory view reads bytes from the file on disk.
+- **Analysis limits.** The bridge exports up to 20,000 functions and caps instruction, reference and block counts. For inputs of 64 MiB or more, the initial pseudocode pass targets up to 96 functions or about 25 seconds. **Analysis → Full Ghidra analysis** attempts up to 1,200 functions.
+- **Saved work.** A `.batlas` project restores analysis and annotations offline. Hex and byte search require a matching copy of the original file. Treat projects, reports and cached analysis as sensitive if the input is private.
+- **Optional AI Analyst.** **Ctrl+Shift+A** opens the [analyst](Analyst.cs). Review the excerpt before choosing **Send**, which transmits the question and visible context to OpenAI. The binary file stays local. Use a session key in **Settings** or `OPENAI_API_KEY`.
 
 ## License
 
-Copyright (c) 2026 Antoine Becker. Binary Atlas is offered by Antoine Becker under the [PolyForm Strict License 1.0.0](LICENSE). The license is also available in the app under **Guide → Software license**.
-
-Ghidra's [Apache License 2.0](Third%20Party%20License/Ghidra-LICENSE.txt) is in the `Third Party License` folder. For additional notices, see the `licenses` directory in the bundled Ghidra distribution and the `legal` directory in the bundled Temurin JDK.
+Copyright © 2026 Antoine Becker. Binary Atlas uses the [PolyForm Strict License 1.0.0](LICENSE). See [Ghidra’s Apache License 2.0](Third%20Party%20License/Ghidra-LICENSE.txt) and the notices in the separate Ghidra and Temurin distributions.
